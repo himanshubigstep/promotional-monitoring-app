@@ -79,7 +79,7 @@ Rules:
 - Do not include markdown, explanations, code fences, or comments.
 - Keep the discount as a string like "-25%" or "20%". Also set discountPercent to the same value as a plain number (e.g. 25 for "-25%"), or null if there's no single percentage (e.g. a fixed-amount or BOGO offer).
 - Keep threshold as a string like "powyżej 99 PLN" or "99 PLN" if visible.
-- dateFrom/dateTo: the promotion's validity dates if shown, as ISO YYYY-MM-DD. Assume the current year if only day/month is shown. Empty string if no date is visible at all.
+- dateFrom/dateTo: the promotion's validity dates if shown, as ISO YYYY-MM-DD. Today's date is ${new Date().toISOString().slice(0, 10)}; assume the current year (${new Date().getUTCFullYear()}) if only day/month is shown, and never use a year earlier than the current one unless the page explicitly shows that year. dateTo must not be earlier than dateFrom. Empty string if no date is visible at all.
 - promotionType: "Buy one get one free" for any buy-N-get-N-free style offer, "Fixed promotion" for a straightforward percentage/amount discount, "Custom" for anything else (bundles, gifts-with-purchase, tiered offers, etc.).
 - confidence: your own honest 0.0-1.0 estimate of how sure you are this is a real, correctly-read promotion (not a design element or navigation banner) with accurate values. Use a low value rather than guessing when the image is blurry, cropped, or ambiguous.
 - uncertainFields: list the property names above (e.g. "dateTo", "threshold") that you had to guess at or could not read confidently. Empty array if you're confident in everything you filled in.

@@ -28,6 +28,27 @@ function isIsoDate(value: string | undefined): value is string {
   return !!value && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
 
+// Gemini sometimes returns a dateTo earlier than dateFrom (typically a wrong
+// guessed year when the page only shows day/month). Repair it rather than
+// store an impossible range: first try dateTo in dateFrom's year, then the
+// following year (a "20 Dec - 5 Jan" campaign). `corrected` lets the caller
+// flag the field for the reviewer. Dates are ISO YYYY-MM-DD, so plain string
+// comparison orders them correctly.
+function resolveDateRange(
+  dateFrom: string,
+  dateTo: string,
+): { dateFrom: string; dateTo: string; corrected: boolean } {
+  if (dateTo >= dateFrom) return { dateFrom, dateTo, corrected: false };
+
+  const monthDay = dateTo.slice(5);
+  const fromYear = Number(dateFrom.slice(0, 4));
+  for (const year of [fromYear, fromYear + 1]) {
+    const candidate = `${year}-${monthDay}`;
+    if (candidate >= dateFrom) return { dateFrom, dateTo: candidate, corrected: true };
+  }
+  return { dateFrom, dateTo: dateFrom, corrected: true };
+}
+
 const PROMOTION_TYPES = ["Fixed promotion", "Buy one get one free", "Custom"] as const;
 
 function sanitizePromotionType(value: string | undefined): (typeof PROMOTION_TYPES)[number] | null {
@@ -217,8 +238,13 @@ async function scrapeRetailer(
     let inserted = 0;
     let skipped = 0;
     for (const item of extracted) {
-      const dateFrom = isIsoDate(item.dateFrom) ? item.dateFrom : todayIso();
-      const dateTo = isIsoDate(item.dateTo) ? item.dateTo : inOneWeekIso();
+      const { dateFrom, dateTo, corrected: dateCorrected } = resolveDateRange(
+        isIsoDate(item.dateFrom) ? item.dateFrom : todayIso(),
+        isIsoDate(item.dateTo) ? item.dateTo : inOneWeekIso(),
+      );
+      const uncertainFields = dateCorrected
+        ? Array.from(new Set([...(item.uncertainFields ?? []), "dateTo"]))
+        : item.uncertainFields;
       const categoryId = await findCategoryId(categories, item.category);
       const name = item.name || `${target.name} promotion (scraped ${todayIso()})`;
 
@@ -247,7 +273,7 @@ async function scrapeRetailer(
           avg_market_discount: item.averageMarketDiscount || null,
           promotion_type: sanitizePromotionType(item.promotionType),
           extraction_confidence: clampConfidence(item.confidence),
-          uncertain_fields: item.uncertainFields?.length ? item.uncertainFields : null,
+          uncertain_fields: uncertainFields?.length ? uncertainFields : null,
           status: "pending_review",
           source: "scraper",
         })
